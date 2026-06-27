@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Family Budget">
+  <meta name="description" content="Scan receipts and track family expenses in CAD">
+  <title>Family Budget Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root {
+      --blue: #1e3a8a;
+      --blue-mid: #2563eb;
+      --blue-light: #eff6ff;
+      --green: #166534;
+      --green-light: #f0fdf4;
+      --green-mid: #16a34a;
+      --red-light: #fef2f2;
+      --red-mid: #dc2626;
+      --surface: #ffffff;
+      --surface-1: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-2: #475569;
+      --text-3: #94a3b8;
+      --radius: 12px;
+      --font: 'Inter', system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; background: var(--surface-1); font-family: var(--font); color: var(--text); }
+
+    #app { display: flex; flex-direction: column; height: 100dvh; max-width: 480px; margin: 0 auto; background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+
+    /* Header */
+    .app-header { background: var(--blue); color: #fff; padding: 16px 20px 12px; display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+    .app-header-icon { width: 36px; height: 36px; background: rgba(255,255,255,0.15); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .app-header-title { font-size: 17px; font-weight: 600; }
+    .app-header-sub { font-size: 12px; opacity: 0.7; margin-top: 1px; }
+
+    /* Tab bar */
+    .tab-bar { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--surface); }
+    .tab { flex: 1; padding: 12px 4px 10px; text-align: center; font-size: 11px; font-weight: 500; cursor: pointer; color: var(--text-3); border-bottom: 2px solid transparent; transition: all 0.15s; }
+    .tab svg { display: block; margin: 0 auto 3px; }
+    .tab.active { color: var(--blue-mid); border-bottom-color: var(--blue-mid); }
+
+    /* Scrollable content */
+    .content { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .section { display: none; padding: 16px; }
+    .section.active { display: block; }
+
+    /* Cards */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+    .card-title { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+
+    /* Upload area */
+    .upload-area { border: 2px dashed var(--border); border-radius: var(--radius); padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.15s; }
+    .upload-area:active { border-color: var(--blue-mid); background: var(--blue-light); }
+    .upload-icon { font-size: 36px; margin-bottom: 8px; }
+    .upload-title { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+    .upload-sub { font-size: 13px; color: var(--text-3); }
+    #preview-img { width: 100%; border-radius: 8px; margin-top: 12px; display: none; max-height: 200px; object-fit: cover; }
+    input[type="file"] { display: none; }
+
+    /* Buttons */
+    .btn { width: 100%; padding: 12px; border-radius: 10px; border: none; font-size: 15px; font-weight: 500; cursor: pointer; font-family: var(--font); display: flex; align-items: center; justify-content: center; gap: 6px; transition: opacity 0.15s; margin-top: 10px; }
+    .btn:active { opacity: 0.75; }
+    .btn:disabled { opacity: 0.4; cursor: default; }
+    .btn-primary { background: var(--blue-mid); color: #fff; }
+    .btn-ghost { background: var(--surface-1); color: var(--text); border: 1px solid var(--border); }
+    .btn-success { background: var(--green-mid); color: #fff; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .btn-row .btn { margin-top: 0; }
+
+    /* Result box */
+    .result-box { background: var(--blue-light); border: 1px solid #bfdbfe; border-radius: 10px; padding: 14px; margin-top: 12px; display: none; }
+    .field-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #dbeafe; }
+    .field-row:last-of-type { border-bottom: none; }
+    .field-label { font-size: 13px; color: var(--text-2); }
+    .field-val { font-size: 13px; font-weight: 600; color: var(--text); }
+    .badge { font-size: 11px; padding: 2px 10px; border-radius: 99px; background: var(--blue-mid); color: #fff; font-weight: 500; }
+
+    /* Stats */
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+    .stat-label { font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .stat-val { font-size: 22px; font-weight: 600; color: var(--text); }
+
+    /* Expense list */
+    .expense-item { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border); }
+    .expense-item:last-child { border-bottom: none; }
+    .exp-icon { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; margin-right: 10px; }
+    .exp-name { font-size: 14px; font-weight: 500; }
+    .exp-meta { font-size: 12px; color: var(--text-3); margin-top: 1px; }
+    .exp-amt { font-size: 14px; font-weight: 600; flex-shrink: 0; }
+
+    /* Category bars */
+    .cat-bar { margin-bottom: 12px; }
+    .cat-row { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+    .cat-name-text { font-weight: 500; }
+    .cat-amt-text { color: var(--text-2); }
+    .bar-bg { height: 7px; background: var(--surface-1); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; }
+
+    /* Form */
+    .form-group { margin-bottom: 12px; }
+    .form-label { font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; display: block; text-transform: uppercase; letter-spacing: 0.04em; }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--surface); color: var(--text); font-size: 15px; font-family: var(--font);
+      -webkit-appearance: none; appearance: none;
+    }
+    input:focus, select:focus { outline: 2px solid var(--blue-mid); outline-offset: 1px; }
+
+    /* AI summary */
+    .ai-box { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px; font-size: 14px; line-height: 1.7; color: var(--text); display: none; margin-bottom: 10px; }
+
+    /* Loading */
+    .loading { text-align: center; color: var(--text-3); font-size: 14px; padding: 16px; display: none; }
+    .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--blue-mid); border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Empty */
+    .empty { text-align: center; color: var(--text-3); font-size: 14px; padding: 32px 16px; }
+    .empty-icon { font-size: 36px; margin-bottom: 8px; }
+
+    /* Toast */
+    #toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(20px); background: #1e293b; color: #fff; font-size: 14px; padding: 10px 20px; border-radius: 99px; opacity: 0; transition: all 0.25s; pointer-events: none; white-space: nowrap; z-index: 999; }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Install banner */
+    #install-banner { background: var(--blue-light); border: 1px solid #bfdbfe; border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; display: none; align-items: center; gap: 10px; }
+    #install-banner p { font-size: 13px; color: var(--blue); flex: 1; line-height: 1.4; }
+    #install-banner button { background: var(--blue-mid); color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    #close-banner { background: none; border: none; color: var(--text-3); font-size: 18px; cursor: pointer; padding: 0 4px; }
+  </style>
+</head>
+<body>
+<div id="toast"></div>
+
+<div id="app">
+  <div class="app-header">
+    <div class="app-header-icon">💰</div>
+    <div>
+      <div class="app-header-title">Family Budget Tracker</div>
+      <div class="app-header-sub">Canadian Dollars · Scan & Track</div>
+    </div>
+  </div>
+
+  <div class="tab-bar">
+    <div class="tab active" onclick="switchTab('scan')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8h10"/><path d="M7 12h10"/><path d="M7 16h10"/></svg>
+      Scan
+    </div>
+    <div class="tab" onclick="switchTab('expenses')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      Expenses
+    </div>
+    <div class="tab" onclick="switchTab('report')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      Report
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- SCAN TAB -->
+    <div id="tab-scan" class="section active">
+      <div id="install-banner">
+        <p>📲 Add this app to your home screen for quick access!</p>
+        <button onclick="installApp()">Install</button>
+        <button id="close-banner" onclick="document.getElementById('install-banner').style.display='none'">✕</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📷 Scan a receipt</div>
+        <div class="upload-area" onclick="document.getElementById('file-input').click()">
+          <div class="upload-icon">🧾</div>
+          <div class="upload-title">Tap to take a photo</div>
+          <div class="upload-sub">or choose from your gallery</div>
+        </div>
+        <input type="file" id="file-input" accept="image/*" capture="environment" onchange="handleImage(event)">
+        <img id="preview-img" alt="Receipt preview">
+        <div class="loading" id="scan-loading"><span class="spinner"></span> Reading receipt with AI...</div>
+        <div class="result-box" id="result-box">
+          <div class="field-row"><span class="field-label">Store</span><span class="field-val" id="r-store">—</span></div>
+          <div class="field-row"><span class="field-label">Amount</span><span class="field-val" id="r-amount">—</span></div>
+          <div class="field-row"><span class="field-label">Date</span><span class="field-val" id="r-date">—</span></div>
+          <div class="field-row"><span class="field-label">Category</span><span class="field-val"><span class="badge" id="r-cat">—</span></span></div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label">Adjust category</label>
+            <select id="cat-select">
+              <option>Groceries</option><option>Restaurants</option><option>Gas</option>
+              <option>Utilities</option><option>Healthcare</option><option>Kids</option>
+              <option>Entertainment</option><option>Clothing</option><option>Home</option><option>Other</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="saveExpense()">✓ Save expense</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">✏️ Add manually</div>
+        <div class="form-group"><label class="form-label">Store / description</label><input type="text" id="m-store" placeholder="e.g. Costco, Tim Hortons..."></div>
+        <div class="form-group"><label class="form-label">Amount (CAD $)</label><input type="number" id="m-amount" placeholder="0.00" step="0.01" inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">Category</label>
+          <select id="m-cat"><option>Groceries</option><option>Restaurants</option><option>Gas</option><option>Utilities</option><option>Healthcare</option><option>Kids</option><option>Entertainment</option><option>Clothing</option><option>Home</option><option>Other</option></select>
+        </div>
+        <button class="btn btn-ghost" onclick="addManual()">+ Add expense</button>
+      </div>
+    </div>
+
+    <!-- EXPENSES TAB -->
+    <div id="tab-expenses" class="section">
+      <div class="stat-grid">
+        <div class="stat"><div class="stat-label">This month</div><div class="stat-val" id="stat-month">CA$0</div></div>
+        <div class="stat"><div class="stat-label">Total records</div><div class="stat-val" id="stat-total">0</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Recent expenses</div>
+        <div id="expense-list"><div class="empty"><div class="empty-icon">📭</div>No expenses yet<br>Scan a receipt to get started</div></div>
+      </div>
+    </div>
+
+    <!-- REPORT TAB -->
+    <div id="tab-report" class="section">
+      <div class="card">
+        <div class="card-title">Spending by category</div>
+        <div id="cat-breakdown"><div class="empty"><div class="empty-icon">📊</div>No data yet</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">AI financial summary</div>
+        <div class="loading" id="report-loading"><span class="spinner"></span> Generating summary...</div>
+        <div class="ai-box" id="ai-summary"></div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" onclick="generateReport()">✦ AI summary</button>
+          <button class="btn btn-success" onclick="exportPDF()">⬇ Export PDF</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let expenses = JSON.parse(localStorage.getItem('fam_expenses_v2') || '[]');
+let pendingExpense = null;
+let lastAISummary = '';
+let deferredPrompt = null;
+
+// PWA install prompt
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').style.display = 'flex';
+});
+
+function installApp() {
+  if(deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(() => { deferredPrompt = null; document.getElementById('install-banner').style.display='none'; }); }
+  else { showToast('Open in Chrome/Safari and use "Add to Home Screen"'); }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['scan','expenses','report'][i]===name));
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  if(name==='expenses') renderExpenses();
+  if(name==='report') renderReport();
+}
+
+function saveLocal() { localStorage.setItem('fam_expenses_v2', JSON.stringify(expenses)); }
+function fmt(n) { return 'CA$' + Number(n).toFixed(2); }
+
+async function handleImage(e) {
+  const file = e.target.files[0];
+  if(!file) return;
+  const img = document.getElementById('preview-img');
+  img.src = URL.createObjectURL(file);
+  img.style.display = 'block';
+  document.getElementById('result-box').style.display = 'none';
+  document.getElementById('scan-loading').style.display = 'block';
+  const base64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.readAsDataURL(file); });
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 500,
+        system: 'You are a receipt scanner. Respond ONLY with valid JSON, no markdown, no explanation. Keys: store (string), amount (number, no currency), date (YYYY-MM-DD), category (one of: Groceries, Restaurants, Gas, Utilities, Healthcare, Kids, Entertainment, Clothing, Home, Other).',
+        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: file.type, data: base64 }}, { type: 'text', text: 'Extract receipt info as JSON.' }]}]})
+    });
+    const data = await resp.json();
+    const parsed = JSON.parse(data.content.map(b=>b.text||'').join('').replace(/```json|```/g,'').trim());
+    pendingExpense = parsed;
+    document.getElementById('r-store').textContent = parsed.store || 'Unknown';
+    document.getElementById('r-amount').textContent = fmt(parsed.amount || 0);
+    document.getElementById('r-date').textContent = parsed.date || new Date().toISOString().slice(0,10);
+    document.getElementById('r-cat').textContent = parsed.category || 'Other';
+    const sel = document.getElementById('cat-select');
+    for(let i=0;i<sel.options.length;i++) if(sel.options[i].value===parsed.category){sel.selectedIndex=i;break;}
+    document.getElementById('result-box').style.display = 'block';
+  } catch(err) { showToast('Could not read receipt — try a clearer photo'); }
+  document.getElementById('scan-loading').style.display = 'none';
+}
+
+function saveExpense() {
+  if(!pendingExpense) return;
+  pendingExpense.category = document.getElementById('cat-select').value;
+  expenses.unshift({...pendingExpense, id: Date.now()});
+  saveLocal();
+  document.getElementById('result-box').style.display = 'none';
+  document.getElementById('preview-img').style.display = 'none';
+  pendingExpense = null;
+  document.getElementById('file-input').value = '';
+  showToast('✓ Expense saved!');
+}
+
+function addManual() {
+  const store = document.getElementById('m-store').value.trim();
+  const amount = parseFloat(document.getElementById('m-amount').value);
+  const cat = document.getElementById('m-cat').value;
+  if(!store || isNaN(amount) || amount<=0) { showToast('Please fill in store and amount'); return; }
+  expenses.unshift({ store, amount, date: new Date().toISOString().slice(0,10), category: cat, id: Date.now() });
+  saveLocal();
+  document.getElementById('m-store').value='';
+  document.getElementById('m-amount').value='';
+  showToast('✓ Expense added!');
+}
+
+const catColors = { Groceries:'#16a34a', Restaurants:'#ea580c', Gas:'#ca8a04', Utilities:'#2563eb', Healthcare:'#db2777', Kids:'#7c3aed', Entertainment:'#0891b2', Clothing:'#9f1239', Home:'#0f766e', Other:'#64748b' };
+const catEmoji = { Groceries:'🛒', Restaurants:'🍽️', Gas:'⛽', Utilities:'⚡', Healthcare:'❤️', Kids:'🧒', Entertainment:'🎬', Clothing:'👕', Home:'🏠', Other:'📦' };
+
+function renderExpenses() {
+  const now = new Date();
+  const thisMonth = expenses.filter(e => e.date && e.date.startsWith(now.toISOString().slice(0,7)));
+  document.getElementById('stat-month').textContent = fmt(thisMonth.reduce((s,e)=>s+(e.amount||0),0));
+  document.getElementById('stat-total').textContent = expenses.length;
+  const list = document.getElementById('expense-list');
+  if(!expenses.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div>No expenses yet<br>Scan a receipt to get started</div>'; return; }
+  list.innerHTML = expenses.slice(0,30).map(e => `
+    <div class="expense-item">
+      <div style="display:flex;align-items:center;flex:1;min-width:0;">
+        <div class="exp-icon" style="background:${catColors[e.category]||'#64748b'}18;">${catEmoji[e.category]||'📦'}</div>
+        <div style="min-width:0;">
+          <div class="exp-name" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e.store||'Unknown'}</div>
+          <div class="exp-meta">${e.date||''} · ${e.category||'Other'}</div>
+        </div>
+      </div>
+      <div class="exp-amt" style="margin-left:10px;">${fmt(e.amount||0)}</div>
+    </div>`).join('');
+}
+
+function getCategoryTotals() {
+  const cats = {};
+  expenses.forEach(e => { cats[e.category||'Other'] = (cats[e.category||'Other']||0) + (e.amount||0); });
+  return cats;
+}
+
+function renderReport() {
+  const cats = getCategoryTotals();
+  const total = Object.values(cats).reduce((a,b)=>a+b,0);
+  const sorted = Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  const el = document.getElementById('cat-breakdown');
+  if(!sorted.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📊</div>No data yet</div>'; return; }
+  el.innerHTML = sorted.map(([cat,amt]) => `
+    <div class="cat-bar">
+      <div class="cat-row"><span class="cat-name-text">${catEmoji[cat]||'📦'} ${cat}</span><span class="cat-amt-text">${fmt(amt)} · ${total>0?Math.round(amt/total*100):0}%</span></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${total>0?Math.round(amt/total*100):0}%;background:${catColors[cat]||'#64748b'};"></div></div>
+    </div>`).join('');
+  document.getElementById('report-loading').style.display = 'none';
+}
+
+async function generateReport() {
+  if(!expenses.length) { showToast('Add some expenses first!'); return; }
+  document.getElementById('ai-summary').style.display = 'none';
+  document.getElementById('report-loading').style.display = 'block';
+  const cats = getCategoryTotals();
+  const total = Object.values(cats).reduce((a,b)=>a+b,0);
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 300,
+        system: 'You are a friendly family financial advisor. Give a 3-sentence summary: top spending category, one concern, one practical tip. Use Canadian dollars. Be warm, not judgmental.',
+        messages: [{ role: 'user', content: `Family expenses: Total CA$${total.toFixed(2)}. Breakdown: ${JSON.stringify(cats)}. Transactions: ${expenses.length}.` }]})
+    });
+    const data = await resp.json();
+    lastAISummary = data.content.map(b=>b.text||'').join('');
+    const box = document.getElementById('ai-summary');
+    box.textContent = lastAISummary;
+    box.style.display = 'block';
+  } catch(e) { showToast('Could not generate summary — try again'); }
+  document.getElementById('report-loading').style.display = 'none';
+}
+
+function exportPDF() {
+  if(!expenses.length) { showToast('Add some expenses first!'); return; }
+  showToast('Generating PDF...');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-CA', { year:'numeric', month:'long', day:'numeric' });
+  const cats = getCategoryTotals();
+  const total = Object.values(cats).reduce((a,b)=>a+b,0);
+  const thisMonth = expenses.filter(e => e.date && e.date.startsWith(now.toISOString().slice(0,7)));
+  const monthTotal = thisMonth.reduce((s,e)=>s+(e.amount||0),0);
+
+  doc.setFillColor(30, 58, 138);
+  doc.rect(0, 0, 210, 30, 'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(18); doc.setFont('helvetica','bold');
+  doc.text('Family Budget Report', 14, 13);
+  doc.setFontSize(10); doc.setFont('helvetica','normal');
+  doc.text('Generated: ' + dateStr + '   ·   Currency: CAD', 14, 22);
+
+  let y = 38;
+  [[fmt(total),'Total spent'],[fmt(monthTotal),'This month'],[expenses.length+' items','Transactions']].forEach(([val,label],i) => {
+    doc.setFillColor(239,246,255);
+    doc.roundedRect(14+i*65, y, 58, 18, 3, 3, 'F');
+    doc.setFontSize(8); doc.setTextColor(100,116,139); doc.setFont('helvetica','normal');
+    doc.text(label.toUpperCase(), 18+i*65, y+6);
+    doc.setFontSize(12); doc.setFont('helvetica','bold'); doc.setTextColor(15,23,42);
+    doc.text(String(val), 18+i*65, y+14);
+  });
+
+  y += 26;
+  doc.setFontSize(12); doc.setFont('helvetica','bold'); doc.setTextColor(15,23,42);
+  doc.text('Spending by Category', 14, y); y += 5;
+  doc.setDrawColor(226,232,240); doc.line(14,y,196,y); y += 6;
+
+  Object.entries(cats).sort((a,b)=>b[1]-a[1]).forEach(([cat,amt]) => {
+    const pct = total > 0 ? amt/total : 0;
+    doc.setFontSize(10); doc.setFont('helvetica','normal'); doc.setTextColor(30,40,60);
+    doc.text(cat, 14, y+4);
+    doc.text(fmt(amt), 130, y+4);
+    doc.text(Math.round(pct*100)+'%', 175, y+4);
+    doc.setFillColor(226,232,240); doc.roundedRect(14, y+6, 130, 4, 1, 1, 'F');
+    doc.setFillColor(37,99,235);
+    if(pct>0) doc.roundedRect(14, y+6, Math.max(2,130*pct), 4, 1, 1, 'F');
+    y += 14;
+    if(y > 240) { doc.addPage(); y = 20; }
+  });
+
+  y += 4;
+  doc.setFontSize(12); doc.setFont('helvetica','bold'); doc.setTextColor(15,23,42);
+  doc.text('All Expenses', 14, y); y += 4;
+  doc.autoTable({
+    startY: y,
+    head: [['Date','Store / Description','Category','Amount (CAD)']],
+    body: expenses.map(e => [e.date||'—', e.store||'Unknown', e.category||'Other', fmt(e.amount||0)]),
+    styles: { fontSize: 9, cellPadding: 3 },
+    headStyles: { fillColor: [30,58,138], textColor: 255, fontStyle:'bold' },
+    alternateRowStyles: { fillColor: [248,250,252] },
+    columnStyles: { 3: { halign:'right' } },
+    margin: { left:14, right:14 }
+  });
+
+  if(lastAISummary) {
+    doc.addPage(); let sy = 20;
+    doc.setFontSize(12); doc.setFont('helvetica','bold'); doc.setTextColor(15,23,42);
+    doc.text('AI Financial Summary', 14, sy); sy += 8;
+    doc.setFillColor(239,246,255); doc.roundedRect(14, sy, 182, 50, 3, 3, 'F');
+    doc.setFontSize(10); doc.setFont('helvetica','normal'); doc.setTextColor(30,50,100);
+    doc.text(doc.splitTextToSize(lastAISummary, 170), 20, sy+9);
+  }
+
+  const pages = doc.getNumberOfPages();
+  for(let i=1;i<=pages;i++) {
+    doc.setPage(i);
+    doc.setFontSize(8); doc.setTextColor(148,163,184);
+    doc.text('Family Budget Tracker · ' + dateStr + ' · Page ' + i + ' of ' + pages, 14, 290);
+  }
+
+  doc.save('family-budget-' + now.toISOString().slice(0,10) + '.pdf');
+  showToast('✓ PDF downloaded!');
+}
+
+renderReport();
+</script>
+</body>
+</html>
